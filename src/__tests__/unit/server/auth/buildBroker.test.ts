@@ -162,6 +162,54 @@ describe('buildAuthBroker', () => {
     });
   });
 
+  test('authorization_code reads the session file even with inline CALM_UAA_*', async () => {
+    jest
+      .mocked(XsuaaSessionStore.prototype.getAuthorizationConfig)
+      .mockResolvedValueOnce({
+        uaaUrl: 'https://uaa.from-session',
+        uaaClientId: 'cid-s',
+        uaaClientSecret: 'secret-s',
+        refreshToken: 'stored-refresh',
+      });
+    const logger: ILogger = {
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+      debug: jest.fn(),
+    };
+    await buildAuthBroker(
+      { ...baseConfig, authFlow: 'authorization_code' },
+      logger,
+    );
+    expect(SafeXsuaaSessionStore).not.toHaveBeenCalled();
+    expect(XsuaaSessionStore).toHaveBeenCalled();
+    factory()('DEFAULT', null, { serviceUrl: baseConfig.baseUrl });
+    expect(AuthorizationCodeProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uaaUrl: 'https://uaa.from-session',
+        clientId: 'cid-s',
+        clientSecret: 'secret-s',
+      }),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Remove CALM_UAA_*'),
+    );
+    // The warning names neither secret.
+    const warned = jest.mocked(logger.warn).mock.calls.flat().join(' ');
+    expect(warned).not.toContain('secret');
+  });
+
+  test('authorization_code falls back to inline credentials when the session has none', async () => {
+    jest
+      .mocked(XsuaaSessionStore.prototype.getAuthorizationConfig)
+      .mockResolvedValueOnce(null);
+    await buildAuthBroker({ ...baseConfig, authFlow: 'authorization_code' });
+    factory()('DEFAULT', null, { serviceUrl: baseConfig.baseUrl });
+    expect(AuthorizationCodeProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ clientId: 'cid', clientSecret: 'secret' }),
+    );
+  });
+
   test('sessionDir roots the file-based store', async () => {
     jest
       .mocked(XsuaaSessionStore.prototype.getAuthorizationConfig)

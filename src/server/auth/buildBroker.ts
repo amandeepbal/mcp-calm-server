@@ -84,22 +84,50 @@ export function createSessionStore(
  *   `ClientCredentialsProvider` or `AuthorizationCodeProvider` per
  *   `config.authFlow`; the latter with a strategy that refuses to log in (see
  *   `LoginRequiredError`): interactive login is the `mcp-auth` CLI's job.
- * - UAA credentials: inline config wins, else the session's. Checked here so a
- *   missing one fails at startup with the `mcp-auth` hint, not on the first
- *   tool call.
+ * - UAA credentials: for client_credentials inline config wins, else the
+ *   session's; for authorization_code the session's win, since its refresh
+ *   token belongs to that client, and the shim is never used. Checked here so
+ *   a missing one fails at startup with the `mcp-auth` hint, not on the
+ *   first tool call.
  */
 export async function buildAuthBroker(
   config: ICalmServerConfig,
   logger?: ILogger,
 ): Promise<AuthBroker> {
-  const shimStore = await buildLegacyShimStore(config);
+  const userFlow = config.authFlow === 'authorization_code';
+  // The in-memory shim holds no refresh token, so authorization_code over it
+  // ended every call in LOGIN_REQUIRED while CALM_UAA_* stayed in .env. The
+  // user flow always reads the session file mcp-auth wrote.
+  const shimStore = userFlow ? null : await buildLegacyShimStore(config);
   const ownStore: ISessionStore =
     shimStore ?? createSessionStore(config.sessionDir ?? process.cwd(), logger);
 
   const sessionAuth = await ownStore.getAuthorizationConfig(config.destination);
-  const uaaUrl = config.uaaUrl || sessionAuth?.uaaUrl;
-  const clientId = config.uaaClientId || sessionAuth?.uaaClientId;
-  const clientSecret = config.uaaClientSecret || sessionAuth?.uaaClientSecret;
+  const inline = {
+    uaaUrl: config.uaaUrl,
+    uaaClientId: config.uaaClientId,
+    uaaClientSecret: config.uaaClientSecret,
+  };
+  // A refresh token can only be redeemed by the client it was issued to, so
+  // for the user flow the session's credentials win over inline ones.
+  const [first, second] = userFlow
+    ? [sessionAuth, inline]
+    : [inline, sessionAuth];
+  const uaaUrl = first?.uaaUrl || second?.uaaUrl;
+  const clientId = first?.uaaClientId || second?.uaaClientId;
+  const clientSecret = first?.uaaClientSecret || second?.uaaClientSecret;
+
+  if (
+    userFlow &&
+    config.uaaClientId &&
+    sessionAuth?.uaaClientId &&
+    sessionAuth.uaaClientId !== config.uaaClientId
+  ) {
+    logger?.warn(
+      `[calm-mcp] CALM_UAA_CLIENT_ID in .env differs from the client in ${config.destination}.env; ` +
+        'authorization_code uses the session file. Remove CALM_UAA_* from .env.',
+    );
+  }
 
   if (!uaaUrl || !clientId || !clientSecret) {
     throw new Error(
