@@ -16,6 +16,9 @@ Cloud ALM tenant, which have been offered upstream in
 - `projectId` filters on test cases and documents are sent as unquoted
   `Edm.Guid` (upstream gets HTTP 400).
 - The startup log and MCP server version report the real package version.
+- A 403 tool error names the `calm-api.*` permission the tool needs (e.g.
+  `processhierarchy.read` for the hierarchy tools), and the README lists the
+  read permissions for every tool group.
 - README: `/api` base URL, the BTP service-instance parameters, the correct
   `mcp-auth` package, and Claude Code setup.
 
