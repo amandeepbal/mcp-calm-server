@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   AuthBroker,
   type TokenProviderFactory,
@@ -10,9 +11,29 @@ import { XsuaaSessionStore } from '@mcp-abap-adt/auth-stores';
 import type { IAuthorizationStrategy } from '@mcp-abap-adt/interfaces-auth';
 import type { ISessionStore } from '@mcp-abap-adt/interfaces-auth-sap';
 import type { ILogger } from '@mcp-abap-adt/interfaces-utils';
-import type { ICalmServerConfig } from '../config';
+import type { CalmAuthFlow, ICalmServerConfig } from '../config';
 import { buildLegacyShimStore } from './legacyEnvShim';
 import { TargetUrlSessionStore } from './targetUrlSessionStore';
+
+/**
+ * The `mcp-auth` command that writes the session file for `destination`,
+ * with the flag the flow needs: `--browser auto` opens the IdP (SSO) login
+ * for authorization_code, `--credential` needs none for client_credentials.
+ */
+export function mcpAuthCommand(
+  destination: string,
+  flow: CalmAuthFlow,
+  sessionDir?: string,
+): string {
+  const file =
+    !sessionDir || sessionDir === process.cwd()
+      ? `./${destination}.env`
+      : join(sessionDir, `${destination}.env`);
+  const output = /\s/.test(file) ? JSON.stringify(file) : file;
+  const mode =
+    flow === 'authorization_code' ? '--browser auto' : '--credential';
+  return `npx -p @mcp-abap-adt/auth-broker-cli mcp-auth --service-key ./sk.json --output ${output} --type xsuaa ${mode}`;
+}
 
 /**
  * The authorization_code flow needs an interactive login this server cannot
@@ -24,11 +45,14 @@ import { TargetUrlSessionStore } from './targetUrlSessionStore';
 export class LoginRequiredError extends Error {
   readonly code = 'LOGIN_REQUIRED';
 
-  constructor(readonly destination: string) {
+  constructor(
+    readonly destination: string,
+    sessionDir?: string,
+  ) {
     super(
       `[calm-mcp] Login required for destination "${destination}": the session holds no ` +
         `usable refresh token, and this server does not open a browser. ` +
-        `Run 'npx -p @mcp-abap-adt/auth-broker-cli mcp-auth --service-key ./sk.json --output ./${destination}.env --type xsuaa' ` +
+        `Run '${mcpAuthCommand(destination, 'authorization_code', sessionDir)}' ` +
         `and restart the server.`,
     );
     this.name = 'LoginRequiredError';
@@ -41,10 +65,11 @@ export class LoginRequiredError extends Error {
  */
 export function refuseLogin(
   destination: string,
+  sessionDir?: string,
 ): IAuthorizationStrategy<string> {
   return {
     authorize: async () => {
-      throw new LoginRequiredError(destination);
+      throw new LoginRequiredError(destination, sessionDir);
     },
   };
 }
@@ -133,7 +158,7 @@ export async function buildAuthBroker(
     throw new Error(
       `[calm-mcp] UAA credentials missing for destination "${config.destination}". ` +
         `Either inline CALM_UAA_URL/CALM_UAA_CLIENT_ID/CALM_UAA_CLIENT_SECRET in .env, ` +
-        `or run 'npx -p @mcp-abap-adt/auth-broker-cli mcp-auth --service-key ./sk.json --output ./${config.destination}.env --type xsuaa' first.`,
+        `or run '${mcpAuthCommand(config.destination, config.authFlow, config.sessionDir)}' first.`,
     );
   }
   const credentials: IUaaCredentials = { uaaUrl, clientId, clientSecret };
@@ -148,7 +173,7 @@ export async function buildAuthBroker(
           ...credentials,
           accessToken: connConfig.authorizationToken,
           refreshToken: authConfig?.refreshToken,
-          authorization: refuseLogin(destination),
+          authorization: refuseLogin(destination, config.sessionDir),
           logger,
         })
       : new ClientCredentialsProvider(credentials);

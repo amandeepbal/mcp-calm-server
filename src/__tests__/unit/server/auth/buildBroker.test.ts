@@ -15,6 +15,7 @@ import type { ILogger } from '@mcp-abap-adt/interfaces-utils';
 import {
   buildAuthBroker,
   LoginRequiredError,
+  mcpAuthCommand,
 } from '../../../../server/auth/buildBroker';
 import { TargetUrlSessionStore } from '../../../../server/auth/targetUrlSessionStore';
 import type { ICalmServerConfig } from '../../../../server/config';
@@ -208,6 +209,24 @@ describe('buildAuthBroker', () => {
     expect(AuthorizationCodeProvider).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 'cid', clientSecret: 'secret' }),
     );
+  });
+
+  test('login hints carry the flow flag and the session file path', () => {
+    expect(mcpAuthCommand('DEFAULT', 'authorization_code')).toMatch(
+      /--output \.\/DEFAULT\.env --type xsuaa --browser auto$/,
+    );
+    expect(mcpAuthCommand('DEFAULT', 'client_credentials')).toMatch(
+      /--credential$/,
+    );
+    expect(
+      mcpAuthCommand('DEFAULT', 'authorization_code', '/home/u/.calm'),
+    ).toContain('--output /home/u/.calm/DEFAULT.env');
+    expect(
+      mcpAuthCommand('DEFAULT', 'authorization_code', '/home/u/My Calm'),
+    ).toContain('--output "/home/u/My Calm/DEFAULT.env"');
+    expect(
+      new LoginRequiredError('DEFAULT', '/home/u/.calm').message,
+    ).toContain('/home/u/.calm/DEFAULT.env --type xsuaa --browser auto');
   });
 
   test('sessionDir roots the file-based store', async () => {
