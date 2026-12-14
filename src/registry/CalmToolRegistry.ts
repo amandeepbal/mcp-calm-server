@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { CalmToolError, missingScopeHint } from '../utils';
 import { jsonSchemaToZodShape } from './jsonSchemaToZod';
 import type {
   ICalmHandlerContext,
@@ -74,11 +75,34 @@ export class CalmToolRegistry {
       },
       async (args: unknown) => {
         const ctx = await getContext();
-        const result = await handler(ctx, args);
+        let result: unknown;
+        try {
+          result = await handler(ctx, args);
+        } catch (err) {
+          throw withScopeHint(toolDefinition.name, err);
+        }
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
       },
     );
   }
+}
+
+/**
+ * A 403 from Cloud ALM means the token lacks a permission, but the response
+ * does not say which. Name the one the tool needs, so the fix (an
+ * `authorities` entry on the service instance) is in the error itself.
+ */
+export function withScopeHint(toolName: string, err: unknown): unknown {
+  if (!(err instanceof CalmToolError) || err.status !== 403) return err;
+  const hint = missingScopeHint(toolName);
+  if (!hint) return err;
+  return new CalmToolError({
+    code: err.code,
+    message: `${err.message} ${hint}`,
+    status: err.status,
+    serviceCode: err.serviceCode,
+    cause: err.cause ?? err,
+  });
 }

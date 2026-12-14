@@ -8,6 +8,7 @@ export {
   joinAndFilters,
   odataGuidLiteral,
 } from './odataFilter';
+export { missingScopeHint, requiredScope } from './requiredScope';
 export {
   clampListLimit,
   DEFAULT_LIST_LIMIT,
