@@ -206,6 +206,15 @@ as it is.
 
 ### SSO — each user signs in as themselves
 
+> **Not working with SAP Cloud ALM API keys (verified 2026-12).** The Cloud ALM
+> API service broker drops `redirect-uris` from the instance parameters, both
+> on create and on update; reading the parameters back shows only
+> `credential-types`. The login page then fails with *"redirect_uri does not
+> match the configuration"*, so `mcp-auth` cannot complete the sign-in with a
+> key from that service. The steps below apply only if your service key comes
+> from an instance that keeps `redirect-uris`. Check with
+> `cf service <instance> --params` before handing keys out.
+
 With `authorization_code`, every user signs in once in the browser through
 XSUAA, which hands off to the identity provider trusted by the subaccount
 (SAP IAS, or your corporate IdP through it), so MFA and conditional access

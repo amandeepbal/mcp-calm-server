@@ -8,6 +8,12 @@
   session file (default: the working directory; `~` is expanded). Claude
   Desktop starts servers from `/`, where the file was never found.
 
+### Docs
+
+- README: SSO section. Notes that the SAP Cloud ALM API broker drops
+  `redirect-uris`, so a browser sign-in with its keys fails with
+  "redirect_uri does not match".
+
 ### Fixed
 
 - **`authorization_code` always failed with `LOGIN_REQUIRED` while
