@@ -19,6 +19,12 @@ Cloud ALM tenant, which have been offered upstream in
 - README: `/api` base URL, the BTP service-instance parameters, the correct
   `mcp-auth` package, and Claude Code setup.
 
+The `sso` branch adds per-user sign-in (SSO) through the `authorization_code`
+flow: `CALM_SESSION_DIR` for the session file (needed by Claude Desktop), the
+user flow reading that file even when `CALM_UAA_*` are still in `.env`, and
+login hints with the right `mcp-auth` flags. Setup is in README.md, *SSO —
+each user signs in as themselves*.
+
 Once PR #41 is merged and released on npm, the official package has the same
 fixes and this fork is no longer needed.
 
