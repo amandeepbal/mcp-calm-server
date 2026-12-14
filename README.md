@@ -181,9 +181,12 @@ token in `./DEFAULT.env`; when there is none, or the identity provider refuses
 it, the call fails with `LoginRequiredError` (`code: 'LOGIN_REQUIRED'`), whose
 message is the `mcp-auth` command to run. Run it and restart the server.
 
-> Remove the inline `CALM_UAA_URL` / `CALM_UAA_CLIENT_ID` / `CALM_UAA_CLIENT_SECRET`
-> from `.env` for this option: while they are set, the server uses them
-> (Option A) and never reads `./DEFAULT.env`.
+> With `client_credentials`, inline `CALM_UAA_URL` / `CALM_UAA_CLIENT_ID` /
+> `CALM_UAA_CLIENT_SECRET` in `.env` take precedence (Option A) and
+> `./DEFAULT.env` is not read. With `authorization_code` the session file is
+> always read and its client wins, since the refresh token belongs to it; a
+> different inline client id is reported as a warning. Remove the inline values
+> once you use the session file.
 
 Then in your `.env`:
 
@@ -200,6 +203,73 @@ does not write `CALM_BASE_URL` there. The URL the broker needs for a session
 comes from `CALM_BASE_URL` at read time, so a session file without
 `XSUAA_MCP_URL` — which is what `mcp-auth` writes for a Cloud ALM key — works
 as it is.
+
+### SSO — each user signs in as themselves
+
+With `authorization_code`, every user signs in once in the browser through
+XSUAA, which hands off to the identity provider trusted by the subaccount
+(SAP IAS, or your corporate IdP through it), so MFA and conditional access
+apply as for any other SAP login. Tool calls then run as that user, with their
+own Cloud ALM roles, instead of as a shared technical client.
+
+1. **Trust.** The Cloud ALM subaccount's *Security → Trust Configuration* lists
+   the IdP your users sign in with. If they already reach Cloud ALM with their
+   corporate login, this is in place.
+2. **A service instance for user logins.** Create a separate SAP Cloud ALM API
+   instance (plan `standard`) without `authorities`:
+
+   ```json
+   {
+     "xs-security": {
+       "xsappname": "calm-mcp-sso",
+       "oauth2-configuration": {
+         "credential-types": ["binding-secret"],
+         "redirect-uris": ["http://localhost:61001/**"],
+         "refresh-token-validity": 2592000
+       }
+     }
+   }
+   ```
+
+   Every user needs this instance's key to sign in, so its client secret is
+   shared. Without `authorities` it cannot call the API on its own; only a
+   signed-in user's token can. Keep any client-credentials instance, whose key
+   reads as a technical user, to yourself. `refresh-token-validity` (seconds;
+   30 days here) sets how often users sign in again. Test with one user first:
+   if a user with the right Cloud ALM roles still gets HTTP 403, check which
+   role collections their token carries.
+3. **Sign in** (each user, once per refresh-token lifetime):
+
+   ```bash
+   mkdir -p ~/.config/calm-mcp
+   npx -p @mcp-abap-adt/auth-broker-cli mcp-auth --service-key ./sk.json \
+     --output ~/.config/calm-mcp/DEFAULT.env --type xsuaa --browser auto
+   ```
+
+   Delete `sk.json` afterwards.
+4. **Configure the server:**
+
+   ```
+   CALM_MODE=oauth2
+   CALM_BASE_URL=https://<tenant>.<region>.alm.cloud.sap/api
+   CALM_AUTH_FLOW=authorization_code
+   CALM_DESTINATION=DEFAULT
+   CALM_SESSION_DIR=~/.config/calm-mcp
+   ```
+
+   No secret is needed in `.env` or in the MCP client's config: the client
+   credentials and tokens live in the session file.
+
+`CALM_SESSION_DIR` is where the server looks for `{CALM_DESTINATION}.env`
+(default: its working directory; a leading `~` is expanded). Keeping the file
+outside project folders keeps it out of git and out of synced folders, and is
+required for hosts that start the server from `/`, such as Claude Desktop.
+
+The broker refreshes the access token and writes the new tokens back to the
+session file. When the refresh token expires or is revoked, tool calls fail
+with `LOGIN_REQUIRED` and the message gives the `mcp-auth` command to run;
+run it and reconnect the server. Treat the session file as a secret: it holds
+a refresh token and the client secret.
 
 > Note: `buildCalmClient` is async since v0.4.0 (was sync in v0.3.x). Library
 > consumers must `await` it.
@@ -223,6 +293,29 @@ on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
   }
 }
 ```
+
+For a live tenant with SSO (see above), point the server at the session
+file instead; Claude Desktop starts it from `/`, so `CALM_SESSION_DIR` is
+required:
+
+```json
+{
+  "mcpServers": {
+    "calm": {
+      "command": "calm-mcp",
+      "env": {
+        "CALM_MODE": "oauth2",
+        "CALM_BASE_URL": "https://<tenant>.<region>.alm.cloud.sap/api",
+        "CALM_AUTH_FLOW": "authorization_code",
+        "CALM_SESSION_DIR": "~/.config/calm-mcp"
+      }
+    }
+  }
+}
+```
+
+If `calm-mcp` is not on Claude Desktop's `PATH` (common with nvm or fnm),
+give the absolute path from `which calm-mcp` as `command`.
 
 Restart Claude Desktop; the 54 `calm_*` tools become available to the
 model.

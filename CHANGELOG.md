@@ -2,7 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- **`CALM_SESSION_DIR`** sets the directory of the `{CALM_DESTINATION}.env`
+  session file (default: the working directory; `~` is expanded). Claude
+  Desktop starts servers from `/`, where the file was never found.
+
 ### Fixed
+
+- **`authorization_code` always failed with `LOGIN_REQUIRED` while
+  `CALM_UAA_*` were set in `.env`.** The broker then used the in-memory shim,
+  which holds no refresh token. The user flow now always reads the session file
+  and prefers its client, the one the refresh token was issued to; a differing
+  inline client id is logged as a warning.
+- **Login hints gave an incomplete `mcp-auth` command:** no `--browser auto`
+  or `--credential`, and always `./DEFAULT.env`. They now match the flow and
+  the session file path.
 
 - **`calm_tasks_list` returned no tasks on live tenants.** `GET /tasks?projectId=`
   answers with a bare JSON array there, not an OData `{ value: [...] }`
