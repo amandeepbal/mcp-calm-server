@@ -1,5 +1,7 @@
 jest.mock('dotenv', () => ({ config: jest.fn() }));
 
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import { readConfig } from '../../../server/config';
 
 const ORIGINAL_ENV = { ...process.env };
@@ -149,5 +151,34 @@ describe('readConfig', () => {
     process.env.CALM_API_KEY = 'sk';
     process.env.CALM_DESTINATION = 'PROD';
     expect(readConfig().destination).toBe('PROD');
+  });
+
+  describe('CALM_SESSION_DIR', () => {
+    function oauth2Env(): void {
+      for (const k of Object.keys(process.env)) {
+        if (k.startsWith('CALM_')) delete process.env[k];
+      }
+      process.env.CALM_MODE = 'oauth2';
+      process.env.CALM_BASE_URL = 'https://t.eu10.alm.cloud.sap/api';
+    }
+
+    test('defaults to the cwd', () => {
+      oauth2Env();
+      expect(readConfig().sessionDir).toBe(process.cwd());
+    });
+
+    test('expands a leading ~ (hosts pass env values without a shell)', () => {
+      oauth2Env();
+      process.env.CALM_SESSION_DIR = '~/.config/calm-mcp';
+      expect(readConfig().sessionDir).toBe(
+        resolve(homedir(), '.config/calm-mcp'),
+      );
+    });
+
+    test('resolves a relative path against the cwd', () => {
+      oauth2Env();
+      process.env.CALM_SESSION_DIR = 'sessions';
+      expect(readConfig().sessionDir).toBe(resolve(process.cwd(), 'sessions'));
+    });
   });
 });

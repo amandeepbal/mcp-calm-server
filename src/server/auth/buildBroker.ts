@@ -75,7 +75,8 @@ export function createSessionStore(
  *
  * - Session store: the legacy `SafeXsuaaSessionStore` shim when the `.env`
  *   still inlines `CALM_UAA_*`, otherwise the file-based `XsuaaSessionStore`
- *   rooted at cwd (`./{destination}.env`, written by `mcp-auth`). Either one
+ *   rooted at `config.sessionDir` (cwd by default; `{destination}.env`,
+ *   written by `mcp-auth`). Either one
  *   is wrapped in `TargetUrlSessionStore`, which answers `CALM_BASE_URL` as
  *   the session's `serviceUrl` without writing it into the session.
  * - Provider: a factory, so the broker seeds it with what the session holds —
@@ -93,7 +94,7 @@ export async function buildAuthBroker(
 ): Promise<AuthBroker> {
   const shimStore = await buildLegacyShimStore(config);
   const ownStore: ISessionStore =
-    shimStore ?? createSessionStore(process.cwd(), logger);
+    shimStore ?? createSessionStore(config.sessionDir ?? process.cwd(), logger);
 
   const sessionAuth = await ownStore.getAuthorizationConfig(config.destination);
   const uaaUrl = config.uaaUrl || sessionAuth?.uaaUrl;

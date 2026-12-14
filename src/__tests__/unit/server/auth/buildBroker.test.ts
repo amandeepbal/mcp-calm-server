@@ -162,6 +162,22 @@ describe('buildAuthBroker', () => {
     });
   });
 
+  test('sessionDir roots the file-based store', async () => {
+    jest
+      .mocked(XsuaaSessionStore.prototype.getAuthorizationConfig)
+      .mockResolvedValueOnce({
+        uaaUrl: 'https://uaa.from-session',
+        uaaClientId: 'cid-s',
+        uaaClientSecret: 'secret-s',
+      });
+    await buildAuthBroker({ ...noInline, sessionDir: '/home/u/.calm' });
+    expect(XsuaaSessionStore).toHaveBeenCalledWith(
+      '/home/u/.calm',
+      '',
+      undefined,
+    );
+  });
+
   test('no UAA anywhere (no inline + empty store) → throws with mcp-auth hint', async () => {
     jest
       .mocked(XsuaaSessionStore.prototype.getAuthorizationConfig)

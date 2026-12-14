@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { config as dotenvConfig } from 'dotenv';
 
@@ -34,6 +35,24 @@ export interface ICalmServerConfig {
   timeoutMs: number;
   authFlow: CalmAuthFlow;
   destination: string;
+  /**
+   * Directory holding `{destination}.env`, the session file `mcp-auth`
+   * writes and the broker keeps tokens in. Defaults to the process cwd.
+   */
+  sessionDir?: string;
+}
+
+/**
+ * `CALM_SESSION_DIR` as an absolute path, cwd when unset. A leading `~` is
+ * expanded here: hosts such as Claude Desktop pass env values verbatim, with
+ * no shell to expand it, and launch the server from `/`, so a session file
+ * in the cwd is not where the user put it.
+ */
+export function resolveSessionDir(raw = process.env.CALM_SESSION_DIR): string {
+  if (!raw) return process.cwd();
+  if (raw === '~') return homedir();
+  if (raw.startsWith('~/')) return resolve(homedir(), raw.slice(2));
+  return resolve(raw);
 }
 
 function required(name: string): string {
@@ -86,6 +105,7 @@ export function readConfig(): ICalmServerConfig {
       timeoutMs,
       authFlow,
       destination,
+      sessionDir: resolveSessionDir(),
     };
   }
   if (mode === 'sandbox') {
