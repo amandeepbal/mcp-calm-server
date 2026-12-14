@@ -130,7 +130,9 @@ decide which tools work and how the key authenticates:
       "$XSMASTERAPPNAME.calm-api.features.read",
       "$XSMASTERAPPNAME.calm-api.documents.read",
       "$XSMASTERAPPNAME.calm-api.testcases.read",
-      "$XSMASTERAPPNAME.calm-api.analytics.read"
+      "$XSMASTERAPPNAME.calm-api.analytics.read",
+      "$XSMASTERAPPNAME.calm-api.analytics.providers.read",
+      "$XSMASTERAPPNAME.calm-api.processhierarchy.read"
     ],
     "oauth2-configuration": {
       "credential-types": ["binding-secret"],
@@ -140,9 +142,17 @@ decide which tools work and how the key authenticates:
 }
 ```
 
-- **`authorities`** — add the `.write` / `.delete` scopes (e.g.
-  `calm-api.tasks.write`) for the destructive tools. A missing scope shows
-  up as HTTP 403, or as an empty list on some services.
+- **`authorities`** — the read scopes above cover every read tool. Each tool
+  group needs its own area: `projects`, `tasks`, `features`, `documents`,
+  `testcases`, `analytics` (plus `analytics.providers` for
+  `calm_analytics_list_providers`), and `processhierarchy` for the
+  `calm_hierarchy_*` tools — not `processmanagement` or `processauthoring`,
+  which belong to other APIs. Add the `.write` / `.delete` scopes (e.g.
+  `calm-api.tasks.write`) for the tools that change data. A missing scope
+  shows up as HTTP 403, or as an empty list on some services; on a 403 the
+  tool error names the scope it needed. The broker may not apply a parameter
+  update to an existing instance: if a new key still lacks a scope you added,
+  recreate the instance.
 - **`credential-types`** — `binding-secret` gives keys with a
   `clientsecret`, which the inline client-credentials setup needs.
 - **`redirect-uris`** — only needed for `authorization_code`: `mcp-auth`

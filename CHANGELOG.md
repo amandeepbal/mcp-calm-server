@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- **A 403 names the missing permission.** Cloud ALM answers a missing scope
+  with a bare "Forbidden"; tool errors for HTTP 403 now add the
+  `calm-api.*` scope the tool needs and the `authorities` entry to add (e.g.
+  `calm-api.processhierarchy.read` for `calm_hierarchy_list`). Logs and
+  process monitoring are left out: their scopes are not known.
+
 ### Fixed
 
 - **`calm_tasks_list` returned no tasks on live tenants.** `GET /tasks?projectId=`
