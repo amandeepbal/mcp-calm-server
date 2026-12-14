@@ -5,8 +5,14 @@ Its `main` carries fixes found while running the server against a live SAP
 Cloud ALM tenant, which have been offered upstream in
 [PR #41](https://github.com/fr0ster/mcp-calm-server/pull/41):
 
-- `calm_tasks_list` returns tasks on live tenants (the Tasks API answers with a
-  bare JSON array; the upstream release reads only `.value` and returns none).
+- **List tools return data on live tenants.** Several Cloud ALM endpoints answer
+  with a bare JSON array and ignore OData query options; the upstream release
+  reads only `.value`, so these return nothing: tasks, task comments,
+  references, workstreams, deliverables, projects, programs, timeboxes and team
+  members. This fork pages, filters, selects fields and counts them locally.
+- `withCount` returns a count (live services send `@count`, not `@odata.count`).
+- `calm_features_list` is scoped to the project (upstream returns every feature
+  in the tenant), and external references filter on `parent_uuid`.
 - `projectId` filters on test cases and documents are sent as unquoted
   `Edm.Guid` (upstream gets HTTP 400).
 - The startup log and MCP server version report the real package version.
